@@ -1,6 +1,7 @@
 # Internal docs — architecture spec and local run/test guide
 CLAUDE.md
 run.md
+correct.md
 
 # Environment — NEVER commit real credentials
 .env
