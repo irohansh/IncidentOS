@@ -33,7 +33,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
     "@octokit/rest": "^22.0.1",
-    "@slack/web-api": "^8.2.0",
+    "@slack/web-api": "^8.5.0",
     "@types/js-yaml": "^4.0.9",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",
