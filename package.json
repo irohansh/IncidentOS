@@ -43,7 +43,7 @@
     "js-yaml": "^5.5.0",
     "next": "^16.4.2",
     "pg": "^8.22.0",
-    "react": "^19.2.7",
+    "react": "^19.3.1",
     "react-dom": "^19.2.7",
     "zod": "^4.4.3"
   },
@@ -52,7 +52,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.0",
     "@types/pg": "^8.20.0",
-    "@types/react": "^19.2.17",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.3",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3",
