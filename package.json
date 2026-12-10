@@ -4,8 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build": "tsc -p tsconfig.server.json && next build",
+    "build": "npm run build:api && next build",
     "build:api": "tsc -p tsconfig.server.json",
+    "postbuild:api": "node -e \"const fs=require('fs');fs.mkdirSync('dist/db/migrations',{recursive:true});for(const f of fs.readdirSync('src/db/migrations'))fs.copyFileSync('src/db/migrations/'+f,'dist/db/migrations/'+f)\"",
     "build:dashboard": "next build",
     "dev": "ts-node --project tsconfig.server.json src/webhook/server.ts",
     "start:webhook": "NODE_ENV=production node dist/webhook/server.js",
@@ -19,7 +20,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:run": "ts-node --project tsconfig.server.json src/tests/run-test.ts",
-    "verify:db": "ts-node --project tsconfig.server.json src/tests/manual/db-longgap.ts"
+    "verify:db": "ts-node --project tsconfig.server.json src/tests/manual/db-longgap.ts",
+    "kb:ingest": "ts-node --project tsconfig.server.json src/rag/ingestCli.ts",
+    "start:kb-ingest": "NODE_ENV=production node dist/rag/ingestCli.js",
+    "start:intake": "NODE_ENV=production node dist/intake/sqsConsumer.js",
+    "intake": "ts-node --project tsconfig.server.json src/intake/sqsConsumer.ts",
+    "eval": "ts-node --project tsconfig.server.json src/eval/runEval.ts"
   },
   "overrides": {
     "proxy-addr": "^2.0.8",
@@ -32,6 +38,10 @@
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1188.0",
+    "@aws-sdk/client-cloudwatch-logs": "^3.1188.0",
+    "@aws-sdk/client-s3": "^3.1188.0",
+    "@aws-sdk/client-sqs": "^3.1188.0",
     "@octokit/rest": "^22.0.1",
     "@slack/web-api": "^8.2.0",
     "@types/js-yaml": "^4.0.9",

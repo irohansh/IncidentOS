@@ -9,12 +9,20 @@ function isPlaceholder(val: string): boolean {
   return PLACEHOLDERS.has(val);
 }
 
-export function validateEnv(): void {
+/**
+ * @param opts.requireAnthropic false for processes that never call the model (webhook
+ *        intake), so they don't need the API key injected (least privilege on ECS).
+ */
+export function validateEnv(opts: { requireAnthropic?: boolean } = {}): void {
   const isProd = process.env.NODE_ENV === 'production';
   const violations: EnvViolation[] = [];
 
   // Core required variables — always.
-  for (const name of ['ANTHROPIC_API_KEY', 'DATABASE_URL']) {
+  const required = opts.requireAnthropic === false ? [] : ['ANTHROPIC_API_KEY'];
+  // Database: DATABASE_URL, or the PG* variables injected from the RDS-managed secret.
+  const hasPgVars = !!(process.env.PGHOST && process.env.PGUSER && process.env.PGPASSWORD);
+  if (!hasPgVars) required.push('DATABASE_URL');
+  for (const name of required) {
     const val = process.env[name];
     if (!val) {
       violations.push({ name, reason: 'missing' });

@@ -1,0 +1,68 @@
+{
+  "id": "c01-orders-5xx-0200",
+  "alert": {
+    "title": "orders-api 5xx rate above 20%",
+    "severity_hint": "P1",
+    "affected_services": [
+      "orders-api"
+    ],
+    "metric_name": "http_5xx_ratio",
+    "metric_value": 0.31,
+    "threshold": 0.05,
+    "started_at": "2026-12-03T02:01:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c01-orders-5xx-0200"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-03T02:00:04.000Z",
+      "log_group": "/ecs/orders-api",
+      "message": "TimeoutError: timed out acquiring connection from pool (orders-db) after 5000ms"
+    },
+    {
+      "timestamp": "2026-12-03T02:00:21.000Z",
+      "log_group": "/ecs/orders-api",
+      "message": "POST /v1/orders 503 5004ms"
+    },
+    {
+      "timestamp": "2026-12-03T02:00:38.000Z",
+      "log_group": "/ecs/orders-api",
+      "message": "TimeoutError: timed out acquiring connection from pool (orders-db) after 5000ms"
+    },
+    {
+      "timestamp": "2026-12-03T02:00:55.000Z",
+      "log_group": "/ecs/pgbouncer",
+      "message": "WARNING pool orders_db: cl_waiting=214 sv_active=120 sv_idle=0"
+    },
+    {
+      "timestamp": "2026-12-03T02:01:12.000Z",
+      "log_group": "/ecs/orders-api",
+      "message": "GET /v1/orders/8812 503 5001ms"
+    },
+    {
+      "timestamp": "2026-12-03T02:01:29.000Z",
+      "log_group": "/ecs/pgbouncer",
+      "message": "WARNING pool orders_db: cl_waiting=233 sv_active=120 sv_idle=0"
+    },
+    {
+      "timestamp": "2026-12-03T02:01:46.000Z",
+      "log_group": "/ecs/orders-api",
+      "message": "TimeoutError: timed out acquiring connection from pool (orders-db) after 5000ms"
+    }
+  ],
+  "recent_deploys": [],
+  "label": {
+    "category": "database",
+    "root_cause": "The nightly ledger-export CronJob (02:00 UTC) opens ~96 connections against the orders-db primary and exhausts the PgBouncer pool, starving orders-api.",
+    "key_terms": [
+      "ledger-export",
+      "batch/cron job at 02:00",
+      "pool exhaustion"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-031-orders-db-ledger-export.md"
+    ]
+  }
+}

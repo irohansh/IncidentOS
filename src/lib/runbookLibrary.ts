@@ -16,7 +16,7 @@ const RunbookStepSchema = z.object({
   timeout_seconds: z.number(),
 });
 
-const RunbookSchema = z.object({
+export const RunbookSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   title: z.string(),
   triggers: z.object({

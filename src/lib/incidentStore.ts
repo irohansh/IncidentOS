@@ -2,6 +2,7 @@ import type {
   AlertPayload,
   AgentLog,
   TriageOutput,
+  LogAnalysisOutput,
   RootCauseOutput,
   CommsOutput,
   RunbookStep,
@@ -94,13 +95,26 @@ export async function saveTriage(incidentId: string, triage: TriageOutput): Prom
   );
 }
 
+export async function saveLogAnalysis(incidentId: string, la: LogAnalysisOutput): Promise<void> {
+  await query(
+    `INSERT INTO incident_log_analyses (incident_id, log_health, summary, error_signatures, raw)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (incident_id) DO UPDATE SET
+       log_health = EXCLUDED.log_health, summary = EXCLUDED.summary,
+       error_signatures = EXCLUDED.error_signatures, raw = EXCLUDED.raw, created_at = NOW()`,
+    [incidentId, la.log_health, la.summary, JSON.stringify(la.error_signatures), JSON.stringify(la)]
+  );
+}
+
 export async function saveHypotheses(incidentId: string, output: RootCauseOutput): Promise<void> {
   for (const h of output.hypotheses) {
     await query(
       `INSERT INTO incident_hypotheses
-         (incident_id, rank, hypothesis, supporting_evidence, confidence, category)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [incidentId, h.rank, h.hypothesis, h.supporting_evidence, h.confidence, h.category]
+         (incident_id, rank, hypothesis, supporting_evidence, confidence, category,
+          citations, no_context_reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [incidentId, h.rank, h.hypothesis, h.supporting_evidence, h.confidence, h.category,
+        h.citations ?? [], h.no_context_reason ?? null]
     );
   }
 }
@@ -124,8 +138,9 @@ export async function saveRunbookSteps(
   for (const step of steps) {
     const result = await query<{ id: string }>(
       `INSERT INTO incident_runbook_steps
-         (incident_id, step_number, action, command, tool, risk_level, requires_approval)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+         (incident_id, step_number, action, command, tool, risk_level, requires_approval,
+          citations, no_context_reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id`,
       [
         incidentId,
@@ -135,6 +150,8 @@ export async function saveRunbookSteps(
         step.tool,
         step.risk_level,
         step.requires_approval,
+        step.citations ?? [],
+        step.no_context_reason ?? null,
       ]
     );
     stepIdMap.set(step.step_number, result.rows[0].id);

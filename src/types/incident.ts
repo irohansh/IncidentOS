@@ -18,6 +18,27 @@ export type Audience =
   | 'executive'
   | 'status_page';
 
+// Log Analyst agent output (CloudWatch Logs)
+export type LogHealth = 'ok' | 'unavailable' | 'not_configured' | 'no_errors_found';
+
+export interface LogErrorSignature {
+  pattern: string;
+  count: number;
+  first_seen?: string;
+  last_seen?: string;
+  log_group?: string;
+  sample: string;
+}
+
+export interface LogAnalysisOutput {
+  incident_id: string;
+  log_health: LogHealth;
+  summary: string;
+  error_signatures: LogErrorSignature[];
+  suspected_components: string[];
+  confidence: number;
+}
+
 // Raw alert from PagerDuty or custom webhook
 export interface AlertPayload {
   incident_id: string;
@@ -92,6 +113,10 @@ export interface Hypothesis {
     | 'bug'
     | 'unknown';
   investigation_commands: string[];
+  /** Retrieved knowledge-base chunk ids this hypothesis is grounded in. */
+  citations: string[];
+  /** Required when no chunks were retrieved (citations is then []). */
+  no_context_reason?: string;
 }
 
 export interface RootCauseOutput {
@@ -142,6 +167,10 @@ export interface RunbookStep {
   rollback_command?: string;
   expected_outcome: string;
   timeout_seconds: number;
+  /** Retrieved knowledge-base chunk ids this step is grounded in. */
+  citations: string[];
+  /** Required when no chunks were retrieved (citations is then []). */
+  no_context_reason?: string;
 }
 
 export interface RunbookOutput {
@@ -234,6 +263,7 @@ export interface PostmortemOutput {
 export interface IncidentState {
   alert: AlertPayload;
   triage?: TriageOutput;
+  log_analysis?: LogAnalysisOutput;
   root_cause?: RootCauseOutput;
   comms?: CommsOutput;
   runbook?: RunbookOutput;

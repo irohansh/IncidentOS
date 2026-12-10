@@ -1,0 +1,75 @@
+{
+  "id": "c05-notifications-lag",
+  "alert": {
+    "title": "notifications consumer lag > 500k",
+    "severity_hint": "P2",
+    "affected_services": [
+      "notifications-worker"
+    ],
+    "metric_name": "kafka_consumergroup_lag",
+    "metric_value": 1450000,
+    "threshold": 500000,
+    "started_at": "2026-12-09T11:20:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c05-notifications-lag"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-09T11:12:00.000Z",
+      "log_group": "/ecs/notifications-worker",
+      "message": "Attempt to heartbeat failed since group is rebalancing"
+    },
+    {
+      "timestamp": "2026-12-09T11:12:17.000Z",
+      "log_group": "/ecs/notifications-worker",
+      "message": "Member consumer-3 sending LeaveGroup request to coordinator due to consumer poll timeout"
+    },
+    {
+      "timestamp": "2026-12-09T11:12:34.000Z",
+      "log_group": "/aws/eks/cluster-events",
+      "message": "Warning SpotInterruption node/ip-10-1-44-12 Spot interruption warning"
+    },
+    {
+      "timestamp": "2026-12-09T11:12:51.000Z",
+      "log_group": "/ecs/notifications-worker",
+      "message": "Attempt to heartbeat failed since group is rebalancing"
+    },
+    {
+      "timestamp": "2026-12-09T11:13:08.000Z",
+      "log_group": "/aws/eks/cluster-events",
+      "message": "Normal NodeTerminated node/ip-10-1-61-9 (nodegroup spot-general)"
+    },
+    {
+      "timestamp": "2026-12-09T11:13:25.000Z",
+      "log_group": "/ecs/notifications-worker",
+      "message": "Revoking previously assigned partitions [notifications.v1-0..23]"
+    }
+  ],
+  "recent_deploys": [
+    {
+      "sha": "44aa910",
+      "message": "feat: add SMS channel template",
+      "author": "dev-c@acme.test",
+      "deployed_at": "2026-12-07T15:00:00Z",
+      "services_affected": [
+        "notifications-worker"
+      ],
+      "risk_assessment": "medium"
+    }
+  ],
+  "label": {
+    "category": "infrastructure",
+    "root_cause": "EC2 spot reclamations in the spot-general node group repeatedly kill notifications-worker pods; each restart triggers an eager consumer-group rebalance storm, so lag grows.",
+    "key_terms": [
+      "spot interruptions",
+      "rebalance storm",
+      "move to on-demand / cooperative-sticky"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-071-notifications-spot-rebalance.md",
+      "runbooks/kafka-consumer-lag.md"
+    ]
+  }
+}

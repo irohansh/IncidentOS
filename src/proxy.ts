@@ -4,7 +4,7 @@ import { verifySessionToken, cookieName } from './lib/session';
 // Routes that don't need authentication.
 const PUBLIC_PATHS = new Set(['/login', '/api/login', '/api/health']);
 
-export function middleware(req: NextRequest): NextResponse {
+export function proxy(req: NextRequest): NextResponse {
   const { pathname } = req.nextUrl;
 
   // Allow public paths.

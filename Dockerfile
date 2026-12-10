@@ -2,6 +2,8 @@
 
 FROM node:22-slim AS base
 WORKDIR /app
+# Amazon RDS CA bundle — used with PGSSLROOTCERT for verify-full TLS to RDS.
+ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/rds/global-bundle.pem
 
 FROM base AS deps
 COPY package.json package-lock.json ./
@@ -53,8 +55,7 @@ CMD ["node", "dist/worker.js"]
 FROM base AS dashboard
 ENV NODE_ENV=production
 COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/public ./public 2>/dev/null || true
+COPY --from=builder /app/dist-dashboard ./dist-dashboard
 COPY package.json next.config.js ./
 USER node
 EXPOSE 3001

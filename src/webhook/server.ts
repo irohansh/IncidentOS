@@ -7,14 +7,14 @@ import { closePool } from '../lib/db';
 import { logger } from '../lib/logger';
 import { validateEnv } from '../lib/env';
 import { AlertSchema } from './validation';
-import { claimWebhookEvent } from '../lib/webhookEvents';
-import { saveIncidentStub, enqueueJob, getIncidentIdByExternalId, updateIncidentStatus } from '../lib/incidentStore';
+import { getIncidentIdByExternalId, updateIncidentStatus } from '../lib/incidentStore';
+import { ingestAlert } from '../intake/ingestAlert';
 import { verifyPagerDutySignature, adaptPagerDuty } from './adapters/pagerduty';
 import { adaptGrafana } from './adapters/grafana';
 import { adaptAlertmanager } from './adapters/alertmanager';
 import type { AlertPayload } from '../types/incident';
 
-validateEnv();
+validateEnv({ requireAnthropic: false }); // intake only — never calls the model
 
 const app = express();
 
@@ -70,36 +70,22 @@ async function handleAlert(
 ): Promise<void> {
   const requestId = crypto.randomUUID();
 
-  // Atomic dedup — first delivery claims the event; duplicates get 200.
-  let claim;
+  // Atomic dedup + idempotent stub/enqueue (shared with the SQS consumer).
+  let status;
   try {
-    claim = await claimWebhookEvent(alert, { eventType, signatureVerified });
+    status = await ingestAlert(alert, { eventType, signatureVerified });
   } catch (err) {
-    logger.error('Webhook event claim failed', { requestId, error: (err as Error).message });
+    logger.error('Alert intake failed', { requestId, incident_id: alert.incident_id, error: (err as Error).message });
     res.status(503).json({ error: 'Database unavailable — please retry' });
     return;
   }
 
-  if (!claim.firstDelivery) {
+  if (status === 'duplicate') {
     res.status(200).json({
       incident_id: alert.incident_id,
       request_id: requestId,
       status: 'duplicate',
     });
-    return;
-  }
-
-  // Save incident stub and enqueue job — the worker picks it up and runs the pipeline.
-  try {
-    await saveIncidentStub(alert);
-    await enqueueJob(alert.incident_id);
-  } catch (err) {
-    logger.error('Failed to save incident or enqueue job', {
-      requestId,
-      incident_id: alert.incident_id,
-      error: (err as Error).message,
-    });
-    res.status(503).json({ error: 'Database unavailable — please retry' });
     return;
   }
 

@@ -1,0 +1,54 @@
+{
+  "id": "c06-image-enospc",
+  "alert": {
+    "title": "image-service 503 errors",
+    "severity_hint": "P2",
+    "affected_services": [
+      "image-service"
+    ],
+    "metric_name": "http_503_ratio",
+    "metric_value": 0.6,
+    "threshold": 0.05,
+    "started_at": "2026-12-05T18:40:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c06-image-enospc"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-05T18:38:00.000Z",
+      "log_group": "/ecs/image-service",
+      "message": "Error: ENOSPC: no space left on device, write '/var/cache/thumbs/9c/9c41e_640x480.webp'"
+    },
+    {
+      "timestamp": "2026-12-05T18:38:17.000Z",
+      "log_group": "/ecs/image-service",
+      "message": "GET /thumb/9c41e?w=640 503 12ms"
+    },
+    {
+      "timestamp": "2026-12-05T18:38:34.000Z",
+      "log_group": "/aws/eks/cluster-events",
+      "message": "Warning Evicted pod/image-service-7d9 The node was low on resource: ephemeral-storage"
+    },
+    {
+      "timestamp": "2026-12-05T18:38:51.000Z",
+      "log_group": "/ecs/image-service",
+      "message": "Error: ENOSPC: no space left on device, write '/var/cache/thumbs/a1/a1f0_320x240.webp'"
+    }
+  ],
+  "recent_deploys": [],
+  "label": {
+    "category": "infrastructure",
+    "root_cause": "The unbounded thumbnail cache on a hostPath volume filled the node disk (ENOSPC / ephemeral-storage evictions).",
+    "key_terms": [
+      "thumbnail cache",
+      "disk full",
+      "sizeLimit / eviction"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-088-image-thumbs-disk.md",
+      "runbooks/disk-full.md"
+    ]
+  }
+}

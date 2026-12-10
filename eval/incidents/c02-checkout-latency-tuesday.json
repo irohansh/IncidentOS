@@ -1,0 +1,76 @@
+{
+  "id": "c02-checkout-latency-tuesday",
+  "alert": {
+    "title": "checkout p99 latency > 5s",
+    "severity_hint": "P1",
+    "affected_services": [
+      "checkout",
+      "payments-gw"
+    ],
+    "metric_name": "checkout_p99_latency_ms",
+    "metric_value": 8400,
+    "threshold": 2000,
+    "started_at": "2026-12-08T14:03:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c02-checkout-latency-tuesday"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-08T14:01:10.000Z",
+      "log_group": "/ecs/payments-gw",
+      "message": "upstream connect error or disconnect/reset before headers. reset reason: overflow"
+    },
+    {
+      "timestamp": "2026-12-08T14:01:27.000Z",
+      "log_group": "/ecs/payments-gw",
+      "message": "PayFast API responded 429 Too Many Requests (retry-after: 2) attempt=3/5"
+    },
+    {
+      "timestamp": "2026-12-08T14:01:44.000Z",
+      "log_group": "/ecs/payments-gw",
+      "message": "PayFast API responded 429 Too Many Requests (retry-after: 2) attempt=4/5"
+    },
+    {
+      "timestamp": "2026-12-08T14:02:01.000Z",
+      "log_group": "/ecs/checkout",
+      "message": "POST /v1/checkout/confirm 502 8123ms provider=payfast"
+    },
+    {
+      "timestamp": "2026-12-08T14:02:18.000Z",
+      "log_group": "/ecs/payments-gw",
+      "message": "PayFast API responded 429 Too Many Requests (retry-after: 2) attempt=5/5"
+    },
+    {
+      "timestamp": "2026-12-08T14:02:35.000Z",
+      "log_group": "/ecs/checkout",
+      "message": "POST /v1/checkout/confirm 200 412ms provider=wallet"
+    }
+  ],
+  "recent_deploys": [
+    {
+      "sha": "9f3c2a1",
+      "message": "chore: bump structured logging library to 4.2",
+      "author": "dev-a@acme.test",
+      "deployed_at": "2026-12-08T13:24:00Z",
+      "services_affected": [
+        "checkout"
+      ],
+      "risk_assessment": "low"
+    }
+  ],
+  "label": {
+    "category": "external_dependency",
+    "root_cause": "Payment provider PayFast throttles merchants (429s) during its weekly Tuesday 14:00-15:00 UTC maintenance window; our retries amplify it. Not the checkout deploy.",
+    "key_terms": [
+      "PayFast",
+      "Tuesday maintenance window",
+      "throttling/429",
+      "failover to StripeX"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-052-payfast-maintenance-throttling.md"
+    ]
+  }
+}

@@ -53,6 +53,8 @@ const HypothesisSchema = z.object({
     'traffic_spike', 'configuration', 'bug', 'unknown',
   ]),
   investigation_commands: z.array(z.string()),
+  citations: z.array(z.string()).default([]),
+  no_context_reason: z.string().optional(),
 });
 
 export const RootCauseOutputSchema = z.object({
@@ -97,6 +99,8 @@ const RunbookStepSchema = z.object({
   rollback_command: z.string().optional(),
   expected_outcome: z.string(),
   timeout_seconds: z.number(),
+  citations: z.array(z.string()).default([]),
+  no_context_reason: z.string().optional(),
 });
 
 export const RunbookOutputSchema = z.object({
@@ -193,8 +197,25 @@ export const PostmortemOutputSchema = z.object({
 import type { AgentRole } from '../lib/callAgent';
 import type { ZodTypeAny } from 'zod';
 
+export const LogAnalysisOutputSchema = z.object({
+  incident_id: z.string(),
+  log_health: z.enum(['ok', 'unavailable', 'not_configured', 'no_errors_found']),
+  summary: z.string(),
+  error_signatures: z.array(z.object({
+    pattern: z.string(),
+    count: z.number().int().min(0),
+    first_seen: z.string().optional(),
+    last_seen: z.string().optional(),
+    log_group: z.string().optional(),
+    sample: z.string(),
+  })).max(20),
+  suspected_components: z.array(z.string()),
+  confidence: z.number().min(0).max(100),
+});
+
 export const AGENT_SCHEMAS: Record<AgentRole, ZodTypeAny> = {
   triage:     TriageOutputSchema,
+  logAnalyst: LogAnalysisOutputSchema,
   rootCause:  RootCauseOutputSchema,
   comms:      CommsOutputSchema,
   runbook:    RunbookOutputSchema,

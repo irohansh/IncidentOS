@@ -1,0 +1,65 @@
+{
+  "id": "c07-cart-redis-oom",
+  "alert": {
+    "title": "cart-service write errors",
+    "severity_hint": "P1",
+    "affected_services": [
+      "cart-service"
+    ],
+    "metric_name": "http_5xx_ratio",
+    "metric_value": 0.22,
+    "threshold": 0.05,
+    "started_at": "2026-12-04T10:15:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c07-cart-redis-oom"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-04T10:13:00.000Z",
+      "log_group": "/ecs/cart-service",
+      "message": "ReplyError: OOM command not allowed when used memory > 'maxmemory'. command=SET key=sess:u_19921"
+    },
+    {
+      "timestamp": "2026-12-04T10:13:17.000Z",
+      "log_group": "/ecs/cart-service",
+      "message": "PUT /v1/cart/items 500 8ms"
+    },
+    {
+      "timestamp": "2026-12-04T10:13:34.000Z",
+      "log_group": "/ecs/cart-service",
+      "message": "GET /v1/cart 200 4ms"
+    },
+    {
+      "timestamp": "2026-12-04T10:13:51.000Z",
+      "log_group": "/ecs/cart-service",
+      "message": "ReplyError: OOM command not allowed when used memory > 'maxmemory'. command=SET key=sess:u_55120"
+    }
+  ],
+  "recent_deploys": [
+    {
+      "sha": "c0ffee7",
+      "message": "feat: extend session TTL to 30 days",
+      "author": "dev-d@acme.test",
+      "deployed_at": "2026-12-04T09:50:00Z",
+      "services_affected": [
+        "cart-service"
+      ],
+      "risk_assessment": "medium"
+    }
+  ],
+  "label": {
+    "category": "configuration",
+    "root_cause": "cart-redis maxmemory-policy drifted to noeviction (parameter group reset by an unrelated Terraform apply), so writes fail at maxmemory instead of evicting keys.",
+    "key_terms": [
+      "maxmemory-policy noeviction",
+      "parameter group drift",
+      "restore allkeys-lru"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-073-cart-redis-noeviction.md",
+      "runbooks/redis-memory.md"
+    ]
+  }
+}
