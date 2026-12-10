@@ -1,13 +1,30 @@
+import fs from 'fs';
 import { Pool } from 'pg';
-import type { QueryResult, QueryResultRow } from 'pg';
+import type { PoolConfig, QueryResult, QueryResultRow } from 'pg';
 import { logger } from './logger';
 
 let _pool: Pool | null = null;
 
+/**
+ * Connection settings. DATABASE_URL wins when set (local dev / Neon). When it is unset
+ * (ECS on AWS), node-postgres reads PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD itself;
+ * those come from the RDS-managed Secrets Manager secret, so no URL with an embedded
+ * password is ever assembled. PGSSLROOTCERT points at the RDS CA bundle baked into the
+ * image and enables full certificate verification.
+ */
+export function buildConnectionConfig(env: Record<string, string | undefined> = process.env): Pick<PoolConfig, 'connectionString' | 'ssl'> {
+  const cfg: Pick<PoolConfig, 'connectionString' | 'ssl'> = {};
+  if (env.DATABASE_URL) cfg.connectionString = env.DATABASE_URL;
+  if (env.PGSSLROOTCERT) {
+    cfg.ssl = { ca: fs.readFileSync(env.PGSSLROOTCERT, 'utf8'), rejectUnauthorized: true };
+  }
+  return cfg;
+}
+
 export function getPool(): Pool {
   if (!_pool) {
     _pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+      ...buildConnectionConfig(),
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 15_000,

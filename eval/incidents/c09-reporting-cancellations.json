@@ -1,0 +1,53 @@
+{
+  "id": "c09-reporting-cancellations",
+  "alert": {
+    "title": "reporting-api query failures",
+    "severity_hint": "P3",
+    "affected_services": [
+      "reporting-api"
+    ],
+    "metric_name": "replica_lag_seconds",
+    "metric_value": 640,
+    "threshold": 60,
+    "started_at": "2026-12-02T13:10:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c09-reporting-cancellations"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-02T13:05:00.000Z",
+      "log_group": "/ecs/reporting-api",
+      "message": "ERROR: canceling statement due to conflict with recovery DETAIL: User query might have needed to see row versions that must be removed."
+    },
+    {
+      "timestamp": "2026-12-02T13:05:17.000Z",
+      "log_group": "/ecs/reporting-api",
+      "message": "GET /reports/revenue?range=90d 500 30012ms"
+    },
+    {
+      "timestamp": "2026-12-02T13:05:34.000Z",
+      "log_group": "/aws/rds/instance/reporting-db-replica/postgresql",
+      "message": "LOG: duration: 9234117.552 ms statement: SELECT ... FROM events e JOIN sessions s ... /* analytics-notebook */"
+    },
+    {
+      "timestamp": "2026-12-02T13:05:51.000Z",
+      "log_group": "/ecs/reporting-api",
+      "message": "ERROR: canceling statement due to conflict with recovery"
+    }
+  ],
+  "recent_deploys": [],
+  "label": {
+    "category": "database",
+    "root_cause": "Long-running analytics notebook queries on the reporting read replica conflict with WAL replay (hot standby), so reporting queries are cancelled and replica lag grows.",
+    "key_terms": [
+      "analytics long queries on replica",
+      "conflict with recovery / hot standby",
+      "dedicated analytics replica"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-080-reporting-replica-conflicts.md"
+    ]
+  }
+}

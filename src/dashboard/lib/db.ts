@@ -28,6 +28,8 @@ export interface RunbookStepRow {
   status: string;
   execution_mode: string | null;
   result: string | null;
+  citations: string[] | null;
+  no_context_reason: string | null;
   created_at: string;
 }
 
@@ -145,7 +147,7 @@ export async function getTriageSummary(incidentId: string) {
 
 export async function getTopHypothesis(incidentId: string) {
   const result = await query(
-    `SELECT hypothesis, confidence, category, supporting_evidence
+    `SELECT hypothesis, confidence, category, supporting_evidence, citations, no_context_reason
      FROM incident_hypotheses WHERE incident_id = $1 ORDER BY rank LIMIT 1`,
     [incidentId]
   );
@@ -166,6 +168,61 @@ export async function getAllApprovals(incidentId: string): Promise<ApprovalRow[]
     `SELECT ar.* FROM approval_requests ar
      WHERE ar.incident_id = $1 ORDER BY ar.requested_at`,
     [incidentId]
+  );
+  return result.rows;
+}
+
+export interface LogAnalysisRow {
+  log_health: string;
+  summary: string;
+  error_signatures: Array<{ pattern: string; count: number; first_seen?: string; last_seen?: string; log_group?: string; sample: string }>;
+  created_at: string;
+}
+
+export async function getLogAnalysis(incidentId: string): Promise<LogAnalysisRow | null> {
+  const result = await query<LogAnalysisRow>(
+    `SELECT log_health, summary, error_signatures, created_at
+     FROM incident_log_analyses WHERE incident_id = $1`,
+    [incidentId]
+  );
+  return result.rows[0] ?? null;
+}
+
+export interface RetrievalRow {
+  agent_role: string;
+  origin: string;
+  query_text: string;
+  chunk_ids: string[];
+  scores: number[];
+  latency_ms: number;
+  error: string | null;
+  created_at: string;
+}
+
+export async function getRetrievals(incidentId: string): Promise<RetrievalRow[]> {
+  const result = await query<RetrievalRow>(
+    `SELECT agent_role, origin, query_text, chunk_ids, scores, latency_ms, error, created_at
+     FROM retrieval_logs WHERE incident_id = $1 ORDER BY created_at`,
+    [incidentId]
+  );
+  return result.rows;
+}
+
+export interface CitedChunkRow {
+  id: string;
+  source: string;
+  ref: string;
+  title: string | null;
+  snippet: string;
+}
+
+/** Source references for cited chunk ids (for the citation chips). */
+export async function getChunksByIds(ids: string[]): Promise<CitedChunkRow[]> {
+  if (ids.length === 0) return [];
+  const result = await query<CitedChunkRow>(
+    `SELECT id, source, source_id AS ref, metadata->>'title' AS title, left(content, 280) AS snippet
+     FROM knowledge_chunks WHERE namespace = $1 AND id = ANY($2::text[])`,
+    [process.env.KB_NAMESPACE || 'default', ids.slice(0, 200)]
   );
   return result.rows;
 }

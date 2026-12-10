@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { TRIAGE_PROMPT } from '../prompts/triage';
+import { LOG_ANALYST_PROMPT } from '../prompts/logAnalyst';
 import { ROOT_CAUSE_PROMPT } from '../prompts/rootCause';
 import { COMMS_PROMPT } from '../prompts/comms';
 import { RUNBOOK_PROMPT } from '../prompts/runbook';
@@ -24,6 +25,7 @@ const AGENT_TIMEOUT_MS = parseInt(process.env.AGENT_TIMEOUT_MS ?? '300000', 10);
 
 export type AgentRole =
   | 'triage'
+  | 'logAnalyst'
   | 'rootCause'
   | 'comms'
   | 'runbook'
@@ -33,6 +35,7 @@ export type AgentRole =
 
 const PROMPTS: Record<AgentRole, string> = {
   triage:     TRIAGE_PROMPT,
+  logAnalyst: LOG_ANALYST_PROMPT,
   rootCause:  ROOT_CAUSE_PROMPT,
   comms:      COMMS_PROMPT,
   runbook:    RUNBOOK_PROMPT,
@@ -43,6 +46,7 @@ const PROMPTS: Record<AgentRole, string> = {
 
 const MODEL_MAP: Record<AgentRole, string> = {
   triage:     process.env.MODEL_TRIAGE     ?? 'claude-haiku-4-5',
+  logAnalyst: process.env.MODEL_LOG_ANALYST ?? 'claude-haiku-4-5',
   rootCause:  process.env.MODEL_ROOT_CAUSE ?? 'claude-sonnet-4-6',
   comms:      process.env.MODEL_COMMS      ?? 'claude-haiku-4-5',
   runbook:    process.env.MODEL_RUNBOOK    ?? 'claude-sonnet-4-6',
@@ -73,65 +77,166 @@ function fixRequiresApproval<T>(role: AgentRole, parsed: T): T {
   return parsed;
 }
 
+/** A client-side tool an agent may call (e.g. retrieve_context). Handlers must be read-only. */
+export interface AgentTool {
+  def: Anthropic.Tool;
+  handler: (input: unknown) => Promise<string>;
+}
+
+export interface CallAgentOptions {
+  tools?: AgentTool[];
+  /** Max tool invocations across the whole call (default 2). */
+  maxToolCalls?: number;
+  /** Extra checks after schema validation (e.g. citations). Errors trigger the corrective retry. */
+  validate?: (parsed: unknown) => string[];
+  /** Deterministic fix-ups after validation passes (e.g. confidence caps). */
+  postProcess?: (parsed: unknown) => unknown;
+}
+
+/** Minimal surface of the SDK client used by the loop — injectable for tests. */
+export interface MessagesClient {
+  messages: {
+    create(
+      params: Anthropic.MessageCreateParamsNonStreaming,
+      options?: { signal?: AbortSignal }
+    ): Promise<Anthropic.Message>;
+  };
+}
+
+export interface ToolLoopResult {
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+  toolCalls: number;
+  stopReason: string | null;
+}
+
+/** Text of the LAST text block (with tools, earlier blocks may be preamble before a tool call). */
+export function finalText(content: Anthropic.ContentBlock[]): string {
+  for (let i = content.length - 1; i >= 0; i--) {
+    const b = content[i];
+    if (b.type === 'text') return b.text;
+  }
+  return '';
+}
+
+/**
+ * Manual tool-use loop on messages.create. All tool_use blocks in a turn are executed
+ * and returned together in one user message. After maxToolCalls, further calls get an
+ * is_error result and the next request sets tool_choice "none" so the model must answer.
+ */
+export async function runToolLoop(
+  client: MessagesClient,
+  params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'tools' | 'tool_choice'>,
+  tools: AgentTool[],
+  maxToolCalls: number,
+  signal?: AbortSignal
+): Promise<ToolLoopResult> {
+  const handlers = new Map(tools.map((t) => [t.def.name, t.handler]));
+  const messages: Anthropic.MessageParam[] = [...params.messages];
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let toolCalls = 0;
+  const maxTurns = maxToolCalls + 3;
+
+  for (let turn = 0; turn < maxTurns; turn++) {
+    const exhausted = toolCalls >= maxToolCalls;
+    const req: Anthropic.MessageCreateParamsNonStreaming = { ...params, messages };
+    if (tools.length) {
+      req.tools = tools.map((t) => t.def);
+      if (exhausted) req.tool_choice = { type: 'none' };
+    }
+    const res = await client.messages.create(req, { signal });
+    inputTokens += res.usage.input_tokens;
+    outputTokens += res.usage.output_tokens;
+
+    const toolUses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+    if (res.stop_reason !== 'tool_use' || toolUses.length === 0) {
+      return { text: finalText(res.content), inputTokens, outputTokens, toolCalls, stopReason: res.stop_reason };
+    }
+
+    messages.push({ role: 'assistant', content: res.content });
+    const results: Anthropic.ToolResultBlockParam[] = await Promise.all(
+      toolUses.map(async (tu): Promise<Anthropic.ToolResultBlockParam> => {
+        if (toolCalls >= maxToolCalls) {
+          return { type: 'tool_result', tool_use_id: tu.id, is_error: true,
+            content: 'Tool call limit reached. Answer now using the context you already have.' };
+        }
+        toolCalls++;
+        const handler = handlers.get(tu.name);
+        if (!handler) return { type: 'tool_result', tool_use_id: tu.id, is_error: true, content: `Unknown tool ${tu.name}` };
+        try {
+          return { type: 'tool_result', tool_use_id: tu.id, content: await handler(tu.input) };
+        } catch (err) {
+          return { type: 'tool_result', tool_use_id: tu.id, is_error: true, content: `Tool error: ${(err as Error).message}` };
+        }
+      })
+    );
+    messages.push({ role: 'user', content: results });
+  }
+  throw new Error(`Tool loop did not finish within ${maxTurns} turns`);
+}
+
+async function persistAgentLog(log: AgentLog): Promise<void> {
+  try {
+    const { saveAgentLog } = await import('./incidentStore');
+    await saveAgentLog(log);
+  } catch (e) {
+    logger.error('Failed to persist agent log', { role: log.agent_role, error: (e as Error).message });
+  }
+}
+
 export async function callAgent<T>(
   role: AgentRole,
   payload: object,
-  incidentId: string
+  incidentId: string,
+  opts: CallAgentOptions = {}
 ): Promise<T> {
   const model = MODEL_MAP[role];
   const fullSystemPrompt = `${UNTRUSTED_PREAMBLE}\n\n${PROMPTS[role]}`;
   const start = Date.now();
 
-  let raw = '';
-  let inputTokens = 0;
-  let outputTokens = 0;
-
   const controller = new AbortController();
   const timeoutHandle = setTimeout(() => controller.abort(), AGENT_TIMEOUT_MS);
 
+  let loop: ToolLoopResult;
   try {
-    const response = await anthropic.messages.create(
+    loop = await runToolLoop(
+      anthropic,
       {
         model,
         max_tokens: 8192,
         system: fullSystemPrompt,
         messages: [{ role: 'user', content: JSON.stringify(payload) }],
       },
-      { signal: controller.signal }
+      opts.tools ?? [],
+      opts.maxToolCalls ?? 2,
+      controller.signal
     );
-    clearTimeout(timeoutHandle);
-    const block = response.content[0];
-    raw = block && block.type === 'text' ? block.text : '';
-    inputTokens = response.usage.input_tokens;
-    outputTokens = response.usage.output_tokens;
   } catch (err) {
-    clearTimeout(timeoutHandle);
     throw new Error(`[${role}] API call failed: ${(err as Error).message}`);
+  } finally {
+    clearTimeout(timeoutHandle);
   }
 
   const log: AgentLog = {
     incident_id: incidentId,
     agent_role: role,
     model,
-    input_tokens: inputTokens,
-    output_tokens: outputTokens,
+    input_tokens: loop.inputTokens,
+    output_tokens: loop.outputTokens,
     duration_ms: Date.now() - start,
     timestamp: new Date().toISOString(),
   };
   logger.info('Agent call complete', {
     incident_id: incidentId, role, model,
-    input_tokens: inputTokens, output_tokens: outputTokens, duration_ms: log.duration_ms,
+    input_tokens: loop.inputTokens, output_tokens: loop.outputTokens, duration_ms: log.duration_ms,
+    tool_calls: loop.toolCalls,
   });
+  await persistAgentLog(log);
 
-  try {
-    const { saveAgentLog } = await import('./incidentStore');
-    await saveAgentLog(log);
-  } catch (e) {
-    logger.error('Failed to persist agent log', { role, error: (e as Error).message });
-  }
-
-  // P3.1: Parse + validate with Zod; one repair retry on failure.
-  return parseAndValidate<T>(role, raw, payload, fullSystemPrompt, model, incidentId);
+  // P3.1: Parse + validate with Zod (+ caller checks); one repair retry on failure.
+  return parseAndValidate<T>(role, loop.text, payload, fullSystemPrompt, model, incidentId, opts);
 }
 
 async function parseAndValidate<T>(
@@ -141,12 +246,16 @@ async function parseAndValidate<T>(
   systemPrompt: string,
   model: string,
   incidentId: string,
+  opts: CallAgentOptions,
   isRetry = false
 ): Promise<T> {
+  const retry = (desc: string) =>
+    repairAndRetry<T>(role, raw, originalPayload, systemPrompt, model, incidentId, desc, opts);
+
   const jsonStr = extractJson(raw);
   if (!jsonStr) {
     if (isRetry) throw new Error(`[${role}] Retry produced no JSON`);
-    return repairAndRetry<T>(role, raw, originalPayload, systemPrompt, model, incidentId, 'Response contained no JSON object');
+    return retry('Response contained no JSON object');
   }
 
   let parsed: unknown;
@@ -154,7 +263,7 @@ async function parseAndValidate<T>(
     parsed = JSON.parse(jsonStr);
   } catch {
     if (isRetry) throw new Error(`[${role}] Retry produced invalid JSON`);
-    return repairAndRetry<T>(role, raw, originalPayload, systemPrompt, model, incidentId, 'Response contained invalid JSON');
+    return retry('Response contained invalid JSON');
   }
 
   const schema = AGENT_SCHEMAS[role];
@@ -163,10 +272,19 @@ async function parseAndValidate<T>(
     const zodError = result.error.toString().slice(0, 800);
     logger.warn('Agent output failed schema validation', { role, incidentId, zodError });
     if (isRetry) throw new Error(`[${role}] Schema validation failed after repair: ${zodError}`);
-    return repairAndRetry<T>(role, raw, originalPayload, systemPrompt, model, incidentId, `Schema errors:\n${zodError}`);
+    return retry(`Schema errors:\n${zodError}`);
   }
 
-  return fixRequiresApproval<T>(role, result.data as T);
+  const extraErrors = opts.validate ? opts.validate(result.data) : [];
+  if (extraErrors.length) {
+    const desc = extraErrors.slice(0, 20).join('\n').slice(0, 1500);
+    logger.warn('Agent output failed validation', { role, incidentId, errors: desc });
+    if (isRetry) throw new Error(`[${role}] Validation failed after repair: ${desc}`);
+    return retry(`Validation errors:\n${desc}`);
+  }
+
+  const fixed = fixRequiresApproval<T>(role, result.data as T);
+  return (opts.postProcess ? opts.postProcess(fixed) : fixed) as T;
 }
 
 async function repairAndRetry<T>(
@@ -176,9 +294,11 @@ async function repairAndRetry<T>(
   systemPrompt: string,
   model: string,
   incidentId: string,
-  errorDescription: string
+  errorDescription: string,
+  opts: CallAgentOptions
 ): Promise<T> {
   logger.info('Attempting schema repair retry', { role, incidentId, errorDescription });
+  const start = Date.now();
 
   const controller = new AbortController();
   const timeoutHandle = setTimeout(() => controller.abort(), AGENT_TIMEOUT_MS);
@@ -202,12 +322,16 @@ async function repairAndRetry<T>(
       { signal: controller.signal }
     );
     clearTimeout(timeoutHandle);
-    const block = retry.content[0];
-    retryRaw = block && block.type === 'text' ? block.text : '';
+    retryRaw = finalText(retry.content);
+    await persistAgentLog({
+      incident_id: incidentId, agent_role: role, model,
+      input_tokens: retry.usage.input_tokens, output_tokens: retry.usage.output_tokens,
+      duration_ms: Date.now() - start, error: 'repair_retry', timestamp: new Date().toISOString(),
+    });
   } catch (err) {
     clearTimeout(timeoutHandle);
     throw new Error(`[${role}] Repair retry API call failed: ${(err as Error).message}`);
   }
 
-  return parseAndValidate<T>(role, retryRaw, originalPayload, systemPrompt, model, incidentId, true);
+  return parseAndValidate<T>(role, retryRaw, originalPayload, systemPrompt, model, incidentId, opts, true);
 }

@@ -9,6 +9,7 @@ interface Incident {
 interface Step {
   id: string; step_number: number; action: string; command: string | null;
   tool: string; risk_level: string; requires_approval: boolean; status: string; result: string | null;
+  citations: string[] | null; no_context_reason: string | null;
 }
 interface Approval {
   id: string; step_id: string; decision: string | null; decided_by: string | null; requested_at: string;
@@ -21,6 +22,18 @@ interface Triage {
 }
 interface Hypothesis {
   hypothesis: string; confidence: number; category: string; supporting_evidence: string[];
+  citations: string[] | null; no_context_reason: string | null;
+}
+interface LogAnalysis {
+  log_health: string; summary: string;
+  error_signatures: Array<{ pattern: string; count: number; first_seen?: string; last_seen?: string; log_group?: string; sample: string }>;
+}
+interface Retrieval {
+  agent_role: string; origin: string; query_text: string; chunk_ids: string[]; scores: number[];
+  latency_ms: number; error: string | null; created_at: string;
+}
+interface CitedChunk {
+  id: string; source: string; ref: string; title: string | null; snippet: string;
 }
 interface Postmortem {
   root_cause: string; customer_impact: string; draft_markdown: string; github_issue_url: string | null;
@@ -34,6 +47,9 @@ interface IncidentDetail {
   triage: Triage | null;
   hypothesis: Hypothesis | null;
   postmortem: Postmortem | null;
+  log_analysis: LogAnalysis | null;
+  retrievals: Retrieval[];
+  chunks: CitedChunk[];
 }
 
 async function fetchDetail(id: string): Promise<IncidentDetail> {
@@ -43,6 +59,33 @@ async function fetchDetail(id: string): Promise<IncidentDetail> {
 
 function Badge({ text, type }: { text: string; type: string }) {
   return <span className={`badge badge-${type}`}>{text}</span>;
+}
+
+/** Chips for cited knowledge-base chunks; hover shows source ref + snippet. */
+function Citations({ ids, reason, chunks }: { ids: string[] | null; reason: string | null; chunks: Map<string, CitedChunk> }) {
+  if (ids && ids.length > 0) {
+    return (
+      <div className="citations">
+        <span className="citations-label">Sources</span>
+        {ids.map((cid) => {
+          const c = chunks.get(cid);
+          return (
+            <span key={cid} className="citation-chip" title={c ? `${c.ref}${c.title ? ` — ${c.title}` : ''}\n\n${c.snippet}` : 'chunk no longer in the knowledge base'}>
+              {cid}
+            </span>
+          );
+        })}
+      </div>
+    );
+  }
+  if (reason) {
+    return (
+      <div className="citations">
+        <span className="citation-chip citation-none" title={reason}>No knowledge-base context</span>
+      </div>
+    );
+  }
+  return null;
 }
 
 function ApprovalPanel({ step, approval, onDecide }: {
@@ -137,6 +180,9 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
   if (!data) return <div style={{ padding: 40, color: '#64748b' }}>Loading…</div>;
 
   const { incident, steps, approvals, logs, triage, hypothesis, postmortem } = data;
+  const logAnalysis = data.log_analysis ?? null;
+  const retrievals = data.retrievals ?? [];
+  const chunkMap = new Map((data.chunks ?? []).map((c) => [c.id, c]));
   if (!incident) return <div style={{ padding: 40, color: '#64748b' }}>Incident not found.</div>;
 
   const approvalMap = new Map(approvals.map(a => [a.step_id, a]));
@@ -179,6 +225,33 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
         </>
       )}
 
+      {logAnalysis && (
+        <>
+          <div className="section-label">Log Analysis (CloudWatch)</div>
+          <div className="card">
+            <div className="card-header">
+              <Badge text={logAnalysis.log_health} type={logAnalysis.log_health === 'ok' ? 'P2' : 'medium'} />
+            </div>
+            <p style={{ color: '#cbd5e1', fontSize: 13, marginBottom: 12 }}>{logAnalysis.summary}</p>
+            {logAnalysis.error_signatures.length > 0 && (
+              <table>
+                <thead><tr><th>Error signature</th><th>Count</th><th>First seen</th><th>Log group</th></tr></thead>
+                <tbody>
+                  {logAnalysis.error_signatures.map((sig, i) => (
+                    <tr key={i}>
+                      <td title={sig.sample}>{sig.pattern}</td>
+                      <td>{sig.count}</td>
+                      <td style={{ color: '#64748b' }}>{sig.first_seen ? new Date(sig.first_seen).toLocaleTimeString() : '—'}</td>
+                      <td style={{ color: '#64748b' }}>{sig.log_group ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+
       {hypothesis && (
         <>
           <div className="section-label">Top Root Cause Hypothesis</div>
@@ -193,6 +266,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                 {hypothesis.supporting_evidence.map((e: string, i: number) => <li key={i}>{e}</li>)}
               </ul>
             )}
+            <Citations ids={hypothesis.citations} reason={hypothesis.no_context_reason} chunks={chunkMap} />
           </div>
         </>
       )}
@@ -215,6 +289,7 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
                   <Badge text={step.status} type={step.status === 'done' ? 'P3' : step.status === 'approved' ? 'P2' : 'medium'} />
                 </div>
                 {step.command && <pre className="command">{step.command}</pre>}
+                <Citations ids={step.citations} reason={step.no_context_reason} chunks={chunkMap} />
                 {step.result && (
                   <div style={{ color: '#86efac', fontSize: 12, marginTop: 6 }}>Result: {step.result.slice(0, 200)}</div>
                 )}
@@ -242,6 +317,42 @@ export default function IncidentDetailPage({ params }: { params: Promise<{ id: s
             )}
             <div className="card h3">Full Document</div>
             <div className="markdown-preview">{postmortem.draft_markdown}</div>
+          </div>
+        </>
+      )}
+
+      {retrievals.length > 0 && (
+        <>
+          <div className="section-label">Knowledge-base Retrievals</div>
+          <div className="card" style={{ padding: 0 }}>
+            <table>
+              <thead>
+                <tr><th>Agent</th><th>Origin</th><th>Query</th><th>Chunks (score)</th><th>Latency</th></tr>
+              </thead>
+              <tbody>
+                {retrievals.map((r, i) => (
+                  <tr key={i}>
+                    <td>{r.agent_role}</td>
+                    <td style={{ color: '#64748b' }}>{r.origin}</td>
+                    <td title={r.query_text} style={{ maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {r.query_text.split('\n')[0]}
+                    </td>
+                    <td>
+                      {r.error
+                        ? <span style={{ color: '#fca5a5' }}>error: {r.error.slice(0, 80)}</span>
+                        : r.chunk_ids.length === 0
+                          ? <span style={{ color: '#64748b' }}>none above threshold</span>
+                          : r.chunk_ids.map((cid, j) => (
+                              <span key={cid} className="citation-chip" title={chunkMap.get(cid)?.ref ?? ''}>
+                                {cid} ({Number(r.scores[j]).toFixed(2)})
+                              </span>
+                            ))}
+                    </td>
+                    <td>{r.latency_ms}ms</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       )}

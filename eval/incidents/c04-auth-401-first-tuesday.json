@@ -1,0 +1,60 @@
+{
+  "id": "c04-auth-401-first-tuesday",
+  "alert": {
+    "title": "API 401 rate spike",
+    "severity_hint": "P1",
+    "affected_services": [
+      "api-gateway",
+      "auth-service"
+    ],
+    "metric_name": "http_401_ratio",
+    "metric_value": 0.42,
+    "threshold": 0.05,
+    "started_at": "2026-12-01T03:02:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c04-auth-401-first-tuesday"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-01T03:00:40.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "JWT signature verification failed: no matching key for kid=2026-12"
+    },
+    {
+      "timestamp": "2026-12-01T03:00:57.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "GET /v2/feed 401 3ms"
+    },
+    {
+      "timestamp": "2026-12-01T03:01:14.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "JWT signature verification failed: no matching key for kid=2026-12"
+    },
+    {
+      "timestamp": "2026-12-01T03:01:31.000Z",
+      "log_group": "/ecs/auth-service",
+      "message": "issued access token kid=2026-12 sub=u_88121"
+    },
+    {
+      "timestamp": "2026-12-01T03:01:48.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "JWT signature verification failed: no matching key for kid=2026-12"
+    }
+  ],
+  "recent_deploys": [],
+  "label": {
+    "category": "configuration",
+    "root_cause": "The monthly jwks-rotate job rotated the signing key (first Tuesday 03:00 UTC); api-gateway caches JWKS for 24h (JWKS_CACHE_TTL=86400) so it rejects tokens with the new kid.",
+    "key_terms": [
+      "JWKS cache TTL",
+      "key rotation job",
+      "kid mismatch",
+      "restart gateway / lower TTL"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-066-auth-jwks-rotation.md"
+    ]
+  }
+}

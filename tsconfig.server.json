@@ -5,6 +5,8 @@
     "moduleResolution": "node10",
     "ignoreDeprecations": "6.0",
     "outDir": "dist",
+    "noEmit": false,
+    "incremental": false,
     "rootDir": "src",
     "plugins": []
   },
@@ -15,6 +17,11 @@
     "src/types/**/*",
     "src/webhook/**/*",
     "src/orchestrator.ts",
+    "src/worker.ts",
+    "src/db/**/*",
+    "src/rag/**/*",
+    "src/intake/**/*",
+    "src/eval/**/*",
     "src/tests/**/*"
   ],
   "exclude": ["src/app/**/*", "src/dashboard/**/*", "node_modules", "dist"]

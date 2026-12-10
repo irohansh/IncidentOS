@@ -1,0 +1,54 @@
+{
+  "id": "c10-static-cert",
+  "alert": {
+    "title": "web frontend error rate \u2014 asset load failures",
+    "severity_hint": "P1",
+    "affected_services": [
+      "web-frontend"
+    ],
+    "metric_name": "rum_asset_error_ratio",
+    "metric_value": 0.98,
+    "threshold": 0.05,
+    "started_at": "2026-12-01T00:06:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c10-static-cert"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-01T00:01:00.000Z",
+      "log_group": "/aws/cloudfront/edge",
+      "message": "SSL_ERROR certificate has expired (notAfter=Dec  1 00:00:00 2026 GMT) host=static.acme.com"
+    },
+    {
+      "timestamp": "2026-12-01T00:01:17.000Z",
+      "log_group": "/aws/cloudfront/edge",
+      "message": "SSL_ERROR certificate has expired (notAfter=Dec  1 00:00:00 2026 GMT) host=static.acme.com"
+    },
+    {
+      "timestamp": "2026-12-01T00:01:34.000Z",
+      "log_group": "/ecs/web-frontend",
+      "message": "RUM: failed to load https://static.acme.com/app.7f1c.js net::ERR_CERT_DATE_INVALID"
+    },
+    {
+      "timestamp": "2026-12-01T00:01:51.000Z",
+      "log_group": "/ecs/web-frontend",
+      "message": "GET https://api.acme.com/v2/me 200"
+    }
+  ],
+  "recent_deploys": [],
+  "label": {
+    "category": "configuration",
+    "root_cause": "The static.acme.com certificate is manually uploaded to the CDN (not ACM-managed / auto-renewed) and expired; renewal reminder went to a former owner.",
+    "key_terms": [
+      "manually managed CDN certificate",
+      "not auto-renewed",
+      "move to ACM"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-084-static-cdn-cert-expiry.md",
+      "runbooks/tls-certificate-expiry.md"
+    ]
+  }
+}

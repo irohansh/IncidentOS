@@ -1,0 +1,24 @@
+aws_region  = "us-east-1"
+environment = "prod"
+image_tag   = "2026-12-10-abc1234"
+
+# HTTPS for the dashboard + webhooks (strongly recommended)
+# certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/..."
+# alb_ingress_cidrs = ["203.0.113.0/24"]
+
+# Secrets to create (values are set out of band)
+# app_secrets = ["ANTHROPIC_API_KEY", "SESSION_SECRET", "DASHBOARD_USERS", "DASHBOARD_API_KEY",
+#                "CUSTOM_WEBHOOK_TOKEN", "PAGERDUTY_WEBHOOK_SECRET", "SLACK_BOT_TOKEN", "GITHUB_TOKEN"]
+
+extra_environment = {
+  COMPANY_NAME              = "Acme"
+  PRODUCT_NAME              = "Platform"
+  # SLACK_INCIDENT_CHANNEL_ID = "C0123456"
+  # GITHUB_REPO               = "acme/incidents"
+  # PROMETHEUS_URL            = "https://prometheus.internal"
+}
+
+# Log groups the Log Analyst may query: <prefix><service>
+cloudwatch_log_group_prefix = "/ecs/"
+
+ops_alarm_email = "oncall@example.com"

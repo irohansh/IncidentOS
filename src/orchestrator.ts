@@ -1,4 +1,8 @@
 import { runTriage } from './agents/triage';
+import { runLogAnalyst } from './agents/logAnalyst';
+import { getLogReader } from './lib/cloudwatchLogs';
+import { buildRetrievalQuery, openRetrievalSession } from './rag/agentContext';
+import { ingestResolvedIncident } from './rag/ingestIncident';
 import { runRootCause } from './agents/rootCause';
 import { runComms } from './agents/comms';
 import { runRunbook } from './agents/runbook';
@@ -12,6 +16,7 @@ import { findMatchingRunbooks } from './lib/runbookLibrary';
 import {
   saveIncident,
   saveTriage,
+  saveLogAnalysis,
   saveHypotheses,
   saveComms,
   saveRunbookSteps,
@@ -27,7 +32,7 @@ import {
 } from './lib/incidentStore';
 import { redactObject } from './lib/redact';
 import { logger } from './lib/logger';
-import type { AlertPayload, IncidentState, TimelineEvent } from './types/incident';
+import type { AlertPayload, IncidentState, LogAnalysisOutput, TimelineEvent } from './types/incident';
 
 export type IncidentOutcome =
   | 'resolved'
@@ -117,7 +122,7 @@ export async function runIncident(
     logger.info('Resuming — triage already complete', { incident_id: alert.incident_id });
   }
 
-  // ── Stage 2: Root Cause + Comms in parallel ────────────────────────────────
+  // ── Stage 2: [Log Analyst → Root Cause] ∥ Comms ─────────────────────────────
   if (!state.root_cause && !state.comms) {
     logger.info('Running Root Cause + Comms in parallel', { incident_id: alert.incident_id });
   }
@@ -125,10 +130,22 @@ export async function runIncident(
   let outcome: IncidentOutcome = 'unresolved';
 
   if (!state.root_cause) {
+    const rootCauseBranch = async () => {
+      const [, deps] = await Promise.all([
+        state.log_analysis ? Promise.resolve() : analyzeLogs(state).then(async (la) => {
+          state.log_analysis = la;
+          addEvent(`Log analysis complete (${la.log_health}): ${la.summary.slice(0, 200)}`, 'agent', 'action');
+          await persist('log_analysis', alert.incident_id, () => saveLogAnalysis(alert.incident_id, la));
+        }),
+        fetchRecentDeploys(alert.affected_services ?? []),
+      ]);
+      // retrieve_context: embed alert + log summary → top-5 chunks; agent may search more.
+      const rag = await openRetrievalSession(alert.incident_id, 'rootCause', buildRetrievalQuery(state));
+      return runRootCause(state, deps, [], [], [], rag);
+    };
+
     const [rcResult, commsResult] = await Promise.allSettled([
-      fetchRecentDeploys(alert.affected_services ?? []).then((deps) =>
-        runRootCause(state, deps, [], [], [])
-      ),
+      rootCauseBranch(),
       state.comms
         ? Promise.resolve(state.comms)
         : runComms(state, {
@@ -189,7 +206,8 @@ export async function runIncident(
       [topHyp.hypothesis, ...topHyp.supporting_evidence]
     );
     const runbookHints = matchingRunbooks.map((rb) => `${rb.id}: ${rb.title}`);
-    state.runbook = await runRunbook(state, topHyp, matchingRunbooks, runbookHints);
+    const rag = await openRetrievalSession(alert.incident_id, 'runbook', buildRetrievalQuery(state, topHyp));
+    state.runbook = await runRunbook(state, topHyp, matchingRunbooks, runbookHints, rag);
     addEvent(`Runbook prepared: ${state.runbook.runbook_title}`, 'agent', 'action');
     await checkpoint(alert.incident_id, 'runbook', state);
   } else {
@@ -325,6 +343,29 @@ export async function runIncident(
   return state;
 }
 
+/** CloudWatch → Log Analyst. Never throws: failures become an honest 'unavailable'. */
+async function analyzeLogs(state: IncidentState): Promise<LogAnalysisOutput> {
+  const services = state.triage?.affected_services?.length
+    ? state.triage.affected_services
+    : state.alert.affected_services ?? [];
+  try {
+    const logs = await getLogReader().fetch(services, state.alert.started_at);
+    return await runLogAnalyst(state, logs);
+  } catch (err) {
+    logger.error('Log Analyst failed — continuing without log analysis', {
+      incident_id: state.alert.incident_id, error: (err as Error).message,
+    });
+    return {
+      incident_id: state.alert.incident_id,
+      log_health: 'unavailable',
+      summary: `Log analysis failed: ${(err as Error).message.slice(0, 200)}`,
+      error_signatures: [],
+      suspected_components: [],
+      confidence: 0,
+    };
+  }
+}
+
 async function runPostmortemAndFinish(
   state: IncidentState,
   alert: AlertPayload,
@@ -381,6 +422,13 @@ async function runPostmortemAndFinish(
 
   await persist('outcome', alert.incident_id, () =>
     updateIncidentOutcome(alert.incident_id, outcome)
+  );
+
+  // Knowledge-base write-back: only resolved incidents with human-approved real execution.
+  await ingestResolvedIncident(state, outcome).catch((e: Error) =>
+    logger.error('Knowledge-base ingest of resolved incident failed', {
+      incident_id: alert.incident_id, error: e.message,
+    })
   );
 
   logger.info('Incident pipeline complete', {

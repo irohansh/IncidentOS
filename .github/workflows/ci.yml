@@ -29,3 +29,23 @@ jobs:
 
       - name: Security audit (fail on high/critical)
         run: npm audit --audit-level=high
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: terraform validate (no backend, no AWS credentials)
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate

@@ -49,11 +49,12 @@ export interface CommandResult {
 
 // Minimum environment passed to each command — never inherits secrets.
 function safeEnv(): NodeJS.ProcessEnv {
+  // Cast: Next.js augments ProcessEnv with a required NODE_ENV; the child gets none.
   return {
     PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
     HOME: '/tmp',
     LANG: 'C.UTF-8',
-  };
+  } as unknown as NodeJS.ProcessEnv;
 }
 
 export async function executeCommand(

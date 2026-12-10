@@ -1,0 +1,74 @@
+{
+  "id": "c03-search-oom-monday",
+  "alert": {
+    "title": "search-api pods OOMKilled / restarting",
+    "severity_hint": "P2",
+    "affected_services": [
+      "search-api"
+    ],
+    "metric_name": "kube_pod_container_status_restarts_total",
+    "metric_value": 37,
+    "threshold": 5,
+    "started_at": "2026-12-07T09:04:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c03-search-oom-monday"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-07T09:02:30.000Z",
+      "log_group": "/ecs/search-api",
+      "message": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+    },
+    {
+      "timestamp": "2026-12-07T09:02:47.000Z",
+      "log_group": "/ecs/search-api",
+      "message": "GET /search?q=winter+jackets&utm_source=weekly-digest 200 830ms"
+    },
+    {
+      "timestamp": "2026-12-07T09:03:04.000Z",
+      "log_group": "/ecs/search-api",
+      "message": "GET /search?q=gift+ideas&utm_source=weekly-digest 200 1210ms"
+    },
+    {
+      "timestamp": "2026-12-07T09:03:21.000Z",
+      "log_group": "/ecs/search-api",
+      "message": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+    },
+    {
+      "timestamp": "2026-12-07T09:03:38.000Z",
+      "log_group": "/ecs/search-api",
+      "message": "result cache size=1.9GB entries=412000"
+    },
+    {
+      "timestamp": "2026-12-07T09:03:55.000Z",
+      "log_group": "/ecs/search-api",
+      "message": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+    }
+  ],
+  "recent_deploys": [
+    {
+      "sha": "b71e004",
+      "message": "perf: tune in-memory result cache sizing",
+      "author": "dev-b@acme.test",
+      "deployed_at": "2026-12-03T16:10:00Z",
+      "services_affected": [
+        "search-api"
+      ],
+      "risk_assessment": "medium"
+    }
+  ],
+  "label": {
+    "category": "traffic_spike",
+    "root_cause": "The weekly Monday Digest marketing email (09:00 UTC Monday, utm_source=weekly-digest) drives a ~6x traffic spike beyond search-api capacity (HPA max replicas); the per-pod result cache grows until OOM. Not a leak from the Thursday release.",
+    "key_terms": [
+      "Monday Digest / weekly-digest email",
+      "traffic spike",
+      "HPA max replicas / pre-scale"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-061-search-monday-campaign-oom.md"
+    ]
+  }
+}

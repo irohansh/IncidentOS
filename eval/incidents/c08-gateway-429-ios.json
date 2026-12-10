@@ -1,0 +1,58 @@
+{
+  "id": "c08-gateway-429-ios",
+  "alert": {
+    "title": "api-gateway 429 rate elevated for mobile",
+    "severity_hint": "P2",
+    "affected_services": [
+      "api-gateway"
+    ],
+    "metric_name": "http_429_ratio",
+    "metric_value": 0.27,
+    "threshold": 0.05,
+    "started_at": "2026-12-09T16:30:00Z",
+    "alert_source": "custom",
+    "raw": {
+      "eval_case": "c08-gateway-429-ios"
+    }
+  },
+  "logs": [
+    {
+      "timestamp": "2026-12-09T16:28:00.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "rate limit exceeded for client=mobile-ios route=/v2/feed (limit 2000 rps)"
+    },
+    {
+      "timestamp": "2026-12-09T16:28:17.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "GET /v2/feed 429 1ms ua=AcmeiOS/7.4.0"
+    },
+    {
+      "timestamp": "2026-12-09T16:28:34.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "GET /v2/feed 429 1ms ua=AcmeiOS/7.4.0"
+    },
+    {
+      "timestamp": "2026-12-09T16:28:51.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "GET /v2/feed 200 88ms ua=AcmeWeb/2026.12"
+    },
+    {
+      "timestamp": "2026-12-09T16:29:08.000Z",
+      "log_group": "/ecs/api-gateway",
+      "message": "rate limit exceeded for client=mobile-ios route=/v2/feed (limit 2000 rps)"
+    }
+  ],
+  "recent_deploys": [],
+  "label": {
+    "category": "bug",
+    "root_cause": "A client-side bug in the newly released iOS app (7.4.0) retries failed feed requests in a tight loop without backoff, multiplying load until the gateway rate limit rejects mobile traffic.",
+    "key_terms": [
+      "iOS app release",
+      "retry without backoff",
+      "client-side bug"
+    ],
+    "gold_sources": [
+      "postmortems/pm-2025-077-gateway-ios-retry-storm.md"
+    ]
+  }
+}

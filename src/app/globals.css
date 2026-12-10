@@ -122,3 +122,14 @@ td { padding: 6px 10px; border-bottom: 1px solid #1c1c1f; }
 .empty-state { text-align: center; padding: 60px 20px; color: #64748b; }
 
 .refresh-note { font-size: 11px; color: #4b5563; margin-top: 8px; }
+
+/* Knowledge-base citations */
+.citations { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.citations-label { color: #64748b; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+.citation-chip {
+  display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+  padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 999px;
+  background: rgba(99, 102, 241, 0.12); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.35);
+  cursor: help; white-space: nowrap;
+}
+.citation-none { background: rgba(234, 179, 8, 0.1); color: #fde047; border-color: rgba(234, 179, 8, 0.35); }
