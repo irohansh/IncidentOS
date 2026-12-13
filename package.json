@@ -37,7 +37,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.135.0",
+    "@anthropic-ai/sdk": "^1.19.0",
     "@aws-sdk/client-bedrock-runtime": "^3.1188.0",
     "@aws-sdk/client-cloudwatch-logs": "^3.1188.0",
     "@aws-sdk/client-s3": "^3.1188.0",
