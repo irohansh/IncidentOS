@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-slim AS base
+FROM node:25-slim AS base
 WORKDIR /app
 # Amazon RDS CA bundle — used with PGSSLROOTCERT for verify-full TLS to RDS.
 ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/rds/global-bundle.pem
